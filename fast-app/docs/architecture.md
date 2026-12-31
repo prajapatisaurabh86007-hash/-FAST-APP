@@ -1,0 +1,45 @@
+# Architecture and module guide
+
+FAST APP is a single Android application module with feature-oriented Kotlin packages. This keeps the APK and existing application ID stable while isolating device access and domain logic. The packages are not separate Gradle subprojects yet.
+
+## Modules
+
+| Package / file | Responsibility | Extension point |
+| --- | --- | --- |
+| `com.fastapp.assistant` (`MainActivity.kt`) | Compose navigation, dashboards, settings and lifecycle-bound UI | Add a screen and route from the primary navigation or dashboard shortcuts |
+| `core` | `DeviceSnapshot`, Android-backed snapshot reader, app configuration, feature registry | Add a nullable measured field and record its data source/availability |
+| `privacy` | Sensitive declared-permission catalog and granted-state reader | Add a permission definition with a plain-language purpose and sensitivity class |
+| `appintelligence` | Optional Usage Access check and last-24-hour foreground-use aggregates | Add Android-supported per-app information only after checking the relevant system grant |
+| `assistant` | Local question-to-answer rules using a supplied snapshot | Add deterministic rules that distinguish facts from unavailable data |
+| `diagnostics` | Performance score, local SQLite history and device findings | Add measured, version-compatible inputs and a focused unit test |
+| `reports` | Local multipage PDF generation | Extend report sections using available data; do not make unsupported claims |
+
+`FeatureRegistry` lists feature keys; `AppConfig.INTERNAL_API_VERSION` versions internal feature contracts. `AppConfig` also owns the sampling interval and history cap. Keep module data local and pass immutable snapshots into domain logic rather than reading Android services from UI components.
+
+## Data flow and storage
+
+`DeviceMetricsReader` samples public Android APIs on demand while the activity is foregrounded. `DeviceSnapshot` uses explicit availability for battery, RAM, storage, and thermal data. `PerformanceScore` consumes only the measured RAM, free-storage, and Android thermal signals. The assistant consumes the same snapshot and does not have a network client.
+
+`DiagnosticHistory` writes only timestamp, optional score, RAM percentage, storage percentage, optional battery level, and thermal code to `fast_app_history.db` (schema version 2); it retains at most `AppConfig.HISTORY_LIMIT` records. The strict-review app watch list and favorites are stored locally in `SharedPreferences`. PDF output is written only to a URI chosen by the user.
+
+## Score contract
+
+Every available component contributes equally:
+
+- RAM headroom: `100 - measured RAM in-use percentage`.
+- Storage headroom: 100 at 20% or more free; linearly reduced through the 10% and 5% thresholds; below 5%, score is 8 times the integer free percentage.
+- Thermal state: Android `NONE`/`LIGHT` = 100, `MODERATE` = 80, `SEVERE` = 55, `CRITICAL` = 30, and emergency/shutdown = 10.
+
+The score is the integer mean of available component scores. It is not shown with fewer than two components. Confidence reports whether two or all three signals contributed. Battery level and CPU model are not treated as performance scores.
+
+## Android limitations and permissions
+
+The manifest requests network state and internet access for the existing advertising SDK and declares `PACKAGE_USAGE_STATS` for the optional Usage Access feature. The latter requires a separate explicit user grant in Android settings. No usage grant is requested at runtime or silently enabled.
+
+Ordinary Android apps cannot universally read other apps' private activity, battery attribution, cache, storage health, crashes, or current permission-use events. Device-specific settings shortcuts are the supported control path. Do not add a claim or data field unless it is backed by an API available at the device's Android version.
+
+## Reliability and testing
+
+Add pure score/assistant tests to `app/src/test`; use Android instrumentation only for behavior that requires a real framework or device. SQLite uses the platform helper. PDF creation uses `PdfDocument` and Android's document-provider contract. The app has no background service; periodic snapshot work is tied to the activity lifecycle and can be paused from Emergency Stop.
+
+There is no remote crash-reporting backend. Errors while exporting a PDF are written to Android's local log and surfaced to the user. Never include permission lists or private device readings in remote analytics or ad requests.

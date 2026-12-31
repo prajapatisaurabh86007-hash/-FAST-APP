@@ -557,17 +557,19 @@ private fun ScoreGauge(score: Int, modifier: Modifier = Modifier) {
         targetValue = score.coerceIn(0, 100) / 100f,
         label = "performance-score"
     )
+    val trackColor = Raised
+    val progressColor = Orange
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             drawArc(
-                color = Raised,
+                color = trackColor,
                 startAngle = -90f,
                 sweepAngle = 360f,
                 useCenter = false,
                 style = Stroke(width = size.minDimension * 0.1f, cap = StrokeCap.Round)
             )
             drawArc(
-                color = Orange,
+                color = progressColor,
                 startAngle = -90f,
                 sweepAngle = 360f * animatedProgress,
                 useCenter = false,
@@ -581,10 +583,11 @@ private fun ScoreGauge(score: Int, modifier: Modifier = Modifier) {
 @Composable
 private fun PercentGauge(percent: Int, color: Color, modifier: Modifier = Modifier) {
     val progress by animateFloatAsState(percent.coerceIn(0, 100) / 100f, label = "metric-gauge")
+    val trackColor = CardColor
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             drawArc(
-                color = CardColor,
+                color = trackColor,
                 startAngle = -90f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -702,8 +705,10 @@ private fun AssistantScreen(snapshot: DeviceSnapshot) {
                     }
                 }
             }
-            result.unavailable?.let { limitation ->
-                InfoCard("Android limitation", limitation, "i")
+            if (result.unavailable != null) {
+                item {
+                    InfoCard("Android limitation", result.unavailable, "i")
+                }
             }
         }
         item {

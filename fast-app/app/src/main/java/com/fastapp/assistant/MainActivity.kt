@@ -357,6 +357,7 @@ private fun FastApp(adsReady: Boolean) {
         }
     }
 }
+}
 
 @Composable
 private fun AdBanner(adsReady: Boolean) {

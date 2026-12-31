@@ -2,27 +2,26 @@
 
 ## Result
 
-**The Android app has not been compiled or run in this environment, and no APK is being represented as a successful build.** The source ZIP is packaged and passes ZIP integrity validation.
+**The Android build and focused unit tests passed in GitHub Actions** on branch `update/1.2.0` (run [52977357474](https://github.com/prajapatisaurabh86007-hash/-FAST-APP/actions/runs/52977357474)). Debug and unsigned release APKs were generated and uploaded as workflow artifacts. The updated source ZIP also passes ZIP integrity validation.
 
 ## Checks completed
 
 - Android manifest and resource XML files parse successfully.
 - Source ZIP integrity check passes.
 - `git diff --check` and trailing-whitespace checks pass.
-- Focused unit tests were added for score availability, score confidence, and assistant answers, but were not executed.
+- `testDebugUnitTest`, `assembleDebug`, and `assembleRelease` completed successfully in GitHub Actions.
+- Focused unit tests cover score availability, score confidence, and assistant answers.
+- Debug and unsigned release APK archives pass ZIP integrity checks.
 
 ## Build blocker
 
-- The first Gradle attempt used the environment's Java 27 runtime, which Kotlin 2.0.21 cannot parse.
-- Java 17 was installed and the build was retried with that runtime.
-- Gradle then could not resolve the existing Android Gradle Plugin `8.7.3` from the configured Google/Maven/Plugin Portal repositories. Android SDK platform/build tools are also not configured locally.
-- Consequently, neither the unit tests nor `assembleDebug` ran; no debug or release APK exists from this worktree.
-
-The GitHub Actions workflow now builds tests, debug, and unsigned release APKs from checked-in `fast-app/` source on pushes, pull requests, or manual dispatch. This workflow has not been triggered or verified from this branch.
+- Local Gradle builds remain unavailable because this environment has no configured Android SDK and plugin/dependency downloads have previously been rate-limited.
+- The GitHub Actions runner used Java 17 and Android SDK 35. An earlier run hit a transient Maven Central HTTP 429; the successful rerun completed all configured build tasks.
+- The release APK is unsigned and is not ready for distribution until signed with the app's release key.
 
 ## Implemented but awaiting Android build/device validation
 
-Theme switching, Personal/Professional presentation, the score gauge and formula, on-device rule-based assistant, optional Usage Access timeline, permission review, foreground-only monitoring pause, local SQLite history, charts, PDF export, Android settings shortcuts, and app launcher/favorites flows are present in source. The tests and app have not run on an emulator or physical device, so these must not be treated as release-verified.
+Theme switching, Personal/Professional presentation, the score gauge and formula, on-device rule-based assistant, optional Usage Access timeline, permission review, foreground-only monitoring pause, local SQLite history, charts, PDF export, Android settings shortcuts, and app launcher/favorites flows are present in source. The project compiles and its focused unit tests pass, but the APK has not been installed or exercised on an emulator or physical device; feature behavior, Android-version compatibility, and accessibility remain unverified at runtime.
 
 ## Partial or unavailable by Android design
 
@@ -36,4 +35,4 @@ Theme switching, Personal/Professional presentation, the score gauge and formula
 
 ## Next release gate
 
-Run `./gradlew testDebugUnitTest assembleDebug assembleRelease` in Android Studio or the configured GitHub Actions runner with Java 17 and Android SDK 35. Resolve compilation/test failures, install the debug APK on API 26 and a recent Android device, verify Usage Access and report sharing manually, and sign a release with the existing app signing key before distribution.
+Install the debug APK on API 26 and a recent Android device, verify Usage Access and report sharing manually, and sign a release with the existing app signing key before distribution.

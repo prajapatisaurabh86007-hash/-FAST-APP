@@ -154,16 +154,6 @@ private data class AppPalette(
             Color(0xFFE9EDF4), Color(0xFF17202F)
         )
     }
-    if (professionalMode) {
-        val savedScores = history.take(10).mapNotNull { it.score }.reversed()
-        val savedBattery = history.take(10).mapNotNull { it.batteryPercent }.reversed()
-        if (savedScores.size >= 2) {
-            item { TrendChart("PERFORMANCE HISTORY", "Saved score · 0–100", savedScores, Orange) }
-        }
-        if (savedBattery.size >= 2) {
-            item { TrendChart("BATTERY HISTORY", "Battery level at saved snapshots · 0–100%", savedBattery, Green) }
-        }
-    }
 }
 
 private val LocalPalette = staticCompositionLocalOf { AppPalette.Dark }
@@ -803,6 +793,16 @@ private fun PerformanceScreen(
                 else "Latest score ${latest.score}/100; ${if (delta >= 0) "+" else ""}$delta points since the previous saved snapshot.",
                 "↗"
             )
+        }
+        if (professionalMode) {
+            val savedScores = history.take(10).mapNotNull { it.score }.reversed()
+            val savedBattery = history.take(10).mapNotNull { it.batteryPercent }.reversed()
+            if (savedScores.size >= 2) {
+                item { TrendChart("PERFORMANCE HISTORY", "Saved score · 0–100", savedScores, Orange) }
+            }
+            if (savedBattery.size >= 2) {
+                item { TrendChart("BATTERY HISTORY", "Battery level at saved snapshots · 0–100%", savedBattery, Green) }
+            }
         }
         if (professionalMode) item {
             InfoCard(

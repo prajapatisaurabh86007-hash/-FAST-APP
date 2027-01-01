@@ -15,7 +15,7 @@
 
 ## Build blocker
 
-- Local Gradle builds remain unavailable because this environment has no configured Android SDK and plugin/dependency downloads have previously been rate-limited.
+- Local Gradle validation is unavailable in this environment: the default Java 27 version is unsupported by the project's Kotlin toolchain, and with Java 17 the Android Gradle Plugin could not be resolved from configured repositories. GitHub Actions supplied the successful Java 17/Android SDK build.
 - The GitHub Actions runner used Java 17 and Android SDK 35. An earlier run hit a transient Maven Central HTTP 429; the successful rerun completed all configured build tasks.
 - The release APK is unsigned and is not ready for distribution until signed with the app's release key.
 
@@ -28,6 +28,8 @@ Theme switching, Personal/Professional presentation, the score gauge and formula
 The approved FAST AI work has begun on `update/1.2.0`. Commit `0ef8d05` passed GitHub Actions run [53091187127](https://github.com/prajapatisaurabh86007-hash/-FAST-APP/actions/runs/53091187127): `testDebugUnitTest`, `assembleDebug`, `assembleRelease`, and APK artifact upload succeeded.
 
 This milestone adds provider-neutral routing/answer contracts, a strict Android settings action allowlist, encrypted local conversation and user-managed memory storage, foreground speech recognition/text-to-speech, an upgraded assistant screen, and focused route/allowlist tests. Android Keystore/SQLite behavior, runtime permission flows, speech-service availability and low-end device performance have not been tested on physical devices or an emulator. It does not include a deployed cloud backend, generative model, background automation, Feature Builder, or Update Center.
+
+Commit `7b389d3` adds on-device lexical retrieval of relevant user-approved memories and clarifies hybrid fallback when no secure cloud backend is configured. Three memory-matching tests and a routing-reason test were added. GitHub Actions run [53092144704](https://github.com/prajapatisaurabh86007-hash/-FAST-APP/actions/runs/53092144704) passed `testDebugUnitTest`, `assembleDebug`, `assembleRelease`, and APK upload. Both generated APK archives passed ZIP integrity checks; the release APK remains unsigned. These results validate compilation and unit tests, not runtime behavior on a device.
 
 ## Partial or unavailable by Android design
 

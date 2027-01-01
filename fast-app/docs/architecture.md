@@ -28,6 +28,14 @@ The current conversation UI uses the deterministic local assistant and supports 
 
 Cloud generation, provider deployment/authentication, optional generative offline inference, automated background tasks, signed feature manifests, and app/model update delivery remain future milestones. Their contracts must not be presented as working features until implemented and tested.
 
+### Experimental local-model readiness
+
+The assistant reports device API level, supported ABIs, Android-reported total/available RAM, free app-data storage, logical processor count, and thermal status where Android exposes it. This is diagnostic information only: CPU acceleration capabilities and inference performance are not established by ABI/core-count inspection.
+
+`assistant.ai.LocalModelReadiness` is a fail-closed eligibility check for a developer-supplied verified artifact manifest. It requires HTTPS provenance and download URLs, a declared license, a valid SHA-256, runtime/API/ABI and resource requirements, an artifact verification flag, and a non-severe Android thermal state. With no verified manifest configured, the model is explicitly unavailable. No model is downloaded, bundled, loaded, or used in conversations in this milestone; the deterministic assistant remains the only response engine. The artifact manifest must come from reviewed trusted metadata, not from an untrusted remote source.
+
+There is no attached Android device or `adb` in the current development environment. Device-specific ABI, RAM, free storage, CPU/runtime compatibility, battery impact, token speed, and thermal behavior therefore remain unmeasured. The official `llama.cpp` Android sample currently declares API 33 and above, while FAST APP supports API 26; runtime integration requires its own compatibility build and device validation before enabling inference.
+
 ## Data flow and storage
 
 `DeviceMetricsReader` samples public Android APIs on demand while the activity is foregrounded. `DeviceSnapshot` uses explicit availability for battery, RAM, storage, and thermal data. `PerformanceScore` consumes only the measured RAM, free-storage, and Android thermal signals. The assistant consumes the same snapshot and does not have a network client.

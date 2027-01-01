@@ -118,6 +118,7 @@ import com.fastapp.assistant.assistant.ai.AssistantMode
 import com.fastapp.assistant.assistant.ai.AiActionRegistry
 import com.fastapp.assistant.assistant.ai.AiRoute
 import com.fastapp.assistant.assistant.ai.AiRouteConditions
+import com.fastapp.assistant.assistant.ai.evaluateLocalModelReadiness
 import com.fastapp.assistant.assistant.ai.selectAiRoute
 import com.fastapp.assistant.assistant.memory.AiMemory
 import com.fastapp.assistant.assistant.memory.AiMessage
@@ -129,7 +130,9 @@ import com.fastapp.assistant.core.AppConfig
 import com.fastapp.assistant.core.DeviceSnapshot
 import com.fastapp.assistant.core.Feature
 import com.fastapp.assistant.core.FeatureRegistry
+import com.fastapp.assistant.core.readDeviceModelCapabilities
 import com.fastapp.assistant.core.readDeviceSnapshot
+import com.fastapp.assistant.core.thermalLabel
 import com.fastapp.assistant.diagnostics.DiagnosticHistory
 import com.fastapp.assistant.diagnostics.PerformanceScore
 import com.fastapp.assistant.diagnostics.calculatePerformanceScore
@@ -752,6 +755,8 @@ private fun AssistantScreen(snapshot: DeviceSnapshot) {
         }
     }
     val selectedMode = AssistantMode.entries.firstOrNull { it.name == mode } ?: AssistantMode.OFFLINE
+    val modelDevice = remember(context, snapshot) { readDeviceModelCapabilities(context) }
+    val modelReadiness = remember(modelDevice) { evaluateLocalModelReadiness(null, modelDevice) }
     val route = selectAiRoute(
         selectedMode,
         AiRouteConditions(
@@ -850,6 +855,26 @@ private fun AssistantScreen(snapshot: DeviceSnapshot) {
                         is AiRoute.Unavailable -> route.reason
                     }
                     Text(routeText, color = Muted, fontSize = 12.sp)
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = CardColor), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("EXPERIMENTAL ON-DEVICE MODEL · DISABLED", color = Orange, fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 1.sp)
+                    val blockedReason = (modelReadiness as? com.fastapp.assistant.assistant.ai.LocalModelReadiness.Blocked)?.reason
+                        ?: "Model is not activated."
+                    Text(blockedReason, color = OnAppBackground, fontSize = 12.sp)
+                    Text(
+                        "Device report: Android API ${modelDevice.apiLevel}; ABI ${modelDevice.supportedAbis.joinToString().ifBlank { "unavailable" }}; ${modelDevice.logicalProcessorCount} logical processors; RAM ${Formatter.formatFileSize(context, modelDevice.availableRamBytes)} available of ${Formatter.formatFileSize(context, modelDevice.totalRamBytes)}; storage ${Formatter.formatFileSize(context, modelDevice.freeStorageBytes)} free; thermal ${modelDevice.thermalStatus?.let(::thermalLabel) ?: "unavailable"}.",
+                        color = Muted,
+                        fontSize = 11.sp
+                    )
+                    Text(
+                        "No model is installed or downloadable yet. CPU acceleration and real inference performance have not been verified on this device.",
+                        color = Muted,
+                        fontSize = 10.sp
+                    )
                 }
             }
         }

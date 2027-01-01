@@ -29,6 +29,12 @@ The approved FAST AI work has begun on `update/1.2.0`. Commit `0ef8d05` passed G
 
 This milestone adds provider-neutral routing/answer contracts, a strict Android settings action allowlist, encrypted local conversation and user-managed memory storage, foreground speech recognition/text-to-speech, an upgraded assistant screen, and focused route/allowlist tests. Android Keystore/SQLite behavior, runtime permission flows, speech-service availability and low-end device performance have not been tested on physical devices or an emulator. It does not include a deployed cloud backend, generative model, background automation, Feature Builder, or Update Center.
 
+## Experimental local-model readiness milestone
+
+This milestone adds an on-device capability reader (Android API, supported ABI, system-reported total/available RAM, free app-data storage, logical processors, and supported Android thermal status), a fail-closed manifest eligibility contract, and unit tests for missing/unverified artifacts, ABI/resource/API/thermal constraints, malformed checksums, and eligible test fixtures. The Assistant screen displays these device readings and states that no model is installed or active.
+
+No GGUF model was downloaded or bundled, no runtime dependency was added, and no model was loaded or connected to conversations. The exact trusted GGUF artifact and checksum have not been verified from an authoritative source in this environment. No Android device is attached (`adb` is unavailable), so device compatibility, CPU acceleration, inference speed, memory use under inference, battery impact, and thermal behavior have not been benchmarked. The existing deterministic assistant remains unchanged and is the sole response path. The current local build attempt could not resolve AGP 8.7.3 from configured repositories; GitHub Actions validation is required for this change.
+
 Commit `7b389d3` adds on-device lexical retrieval of relevant user-approved memories and clarifies hybrid fallback when no secure cloud backend is configured. Three memory-matching tests and a routing-reason test were added. GitHub Actions run [53092144704](https://github.com/prajapatisaurabh86007-hash/-FAST-APP/actions/runs/53092144704) passed `testDebugUnitTest`, `assembleDebug`, `assembleRelease`, and APK upload. Both generated APK archives passed ZIP integrity checks; the release APK remains unsigned. These results validate compilation and unit tests, not runtime behavior on a device.
 
 ## Partial or unavailable by Android design

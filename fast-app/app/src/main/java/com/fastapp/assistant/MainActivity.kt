@@ -168,26 +168,6 @@ private data class AppPalette(
             Color(0xFFE9EDF4), Color(0xFF17202F)
         )
     }
-    if (showVoiceDisclosure) {
-        AlertDialog(
-            onDismissRequest = { showVoiceDisclosure = false },
-            title = { Text("Use Android speech recognition?") },
-            text = {
-                Text(
-                    "FAST APP will request microphone access only after you continue. Audio is handled by the speech service installed on your device; its offline behavior and data handling depend on that service. FAST APP does not record in the background. Review the transcript before sending it."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showVoiceDisclosure = false
-                    microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                }) { Text("Continue") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showVoiceDisclosure = false }) { Text("Cancel") }
-            }
-        )
-    }
 }
 
 private val LocalPalette = staticCompositionLocalOf { AppPalette.Dark }
@@ -790,9 +770,9 @@ private fun AssistantScreen(snapshot: DeviceSnapshot) {
     LaunchedEffect(store) {
         try {
             val existing = store.conversations()
-            val selected = existing.firstOrNull() ?: store.createConversation()
-            conversationId = selected.id
-            messages = store.messages(selected.id)
+            val selectedId = existing.firstOrNull()?.id ?: store.createConversation()
+            conversationId = selectedId
+            messages = store.messages(selectedId)
             memories = store.memories()
         } catch (error: Exception) {
             aiError = "Could not open private AI history: ${error.message ?: "storage unavailable"}"
@@ -1045,6 +1025,26 @@ private fun AssistantScreen(snapshot: DeviceSnapshot) {
                 color = Muted, fontSize = 11.sp
             )
         }
+    }
+    if (showVoiceDisclosure) {
+        AlertDialog(
+            onDismissRequest = { showVoiceDisclosure = false },
+            title = { Text("Use Android speech recognition?") },
+            text = {
+                Text(
+                    "FAST APP will request microphone access only after you continue. Audio is handled by the speech service installed on your device; its offline behavior and data handling depend on that service. FAST APP does not record in the background. Review the transcript before sending it."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showVoiceDisclosure = false
+                    microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                }) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showVoiceDisclosure = false }) { Text("Cancel") }
+            }
+        )
     }
     if (showSaveMemory) {
         AlertDialog(

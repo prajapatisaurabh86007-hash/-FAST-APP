@@ -10,6 +10,7 @@ FAST APP is a native Kotlin + Jetpack Compose device-health assistant for Androi
 - Optional app-activity history for launcher-visible apps after the user grants Usage Access in Android settings. The timeline is limited to Android-reported foreground use and last-used time.
 - Sensitive permission review, explanations, Android app-settings shortcuts, local diagnostic history, user-confirmed monitoring pause, and PDF export through Android's document picker.
 - Separate core, privacy, app-intelligence, assistant, diagnostics, and report packages. Internal APIs are versioned in `AppConfig`; see [architecture notes](docs/architecture.md).
+- FAST AI foundation: an offline/hybrid routing contract, allowlisted Android settings actions, private local conversation/memory storage encrypted with Android Keystore-backed AES-GCM, foreground speech input via the installed Android recognition service, and text-to-speech. Users explicitly save, edit, or delete memory; existing device answers remain local deterministic rules.
 
 ## Android privacy and data limits
 
@@ -19,6 +20,7 @@ FAST APP is a native Kotlin + Jetpack Compose device-health assistant for Androi
 - FAST APP cannot silently force-stop another app, clear its cache, uninstall it, or bypass Android confirmation. Use the Android app-info screen for controls offered by the device.
 - FAST APP does not run a background service. Device readings refresh every 15 seconds only while the app is in the foreground; Emergency Stop pauses those refreshes.
 - Diagnostic snapshots and history remain on-device. PDF creation uses Android's document picker. The existing Google Mobile Ads SDK still requests ads; this project uses Google's demo test IDs and does not send diagnostic readings to the ads SDK. Production release still needs the publisher's own AdMob IDs, consent flow, privacy policy, and Play Data safety disclosures.
+- FAST AI cloud generation is not active until a secure backend is configured and reviewed. Hybrid mode currently stays local and explains the fallback; no provider credentials or conversations are sent to a server. Speech recognition behavior/data handling depends on the Android speech service; FAST APP requests audio only after the user continues through disclosure and permission. It does not record in the background. Generative offline models, background automation, Feature Builder and Feature Update Center are not implemented in this milestone.
 
 ## Build and tests
 

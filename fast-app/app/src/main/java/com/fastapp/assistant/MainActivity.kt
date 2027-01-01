@@ -1,5 +1,6 @@
 package com.fastapp.assistant
 
+import android.Manifest
 import android.app.Activity
 import android.app.NotificationManager
 import android.net.ConnectivityManager
@@ -15,7 +16,12 @@ import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.os.PowerManager
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.text.format.Formatter
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -108,6 +114,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import com.fastapp.assistant.assistant.answerDeviceQuestion
+import com.fastapp.assistant.assistant.ai.AssistantMode
+import com.fastapp.assistant.assistant.ai.AiActionRegistry
+import com.fastapp.assistant.assistant.ai.AiRoute
+import com.fastapp.assistant.assistant.ai.AiRouteConditions
+import com.fastapp.assistant.assistant.ai.selectAiRoute
+import com.fastapp.assistant.assistant.memory.AiMemory
+import com.fastapp.assistant.assistant.memory.AiMessage
+import com.fastapp.assistant.assistant.memory.PrivateAiStore
 import com.fastapp.assistant.appintelligence.hasUsageAccess
 import com.fastapp.assistant.appintelligence.readRecentAppActivity
 import com.fastapp.assistant.core.AppConfig
@@ -152,6 +166,26 @@ private data class AppPalette(
             Color(0xFFF4F6FA), Color.White, Color(0xFF667085),
             Color(0xFFCB4E12), Color(0xFF16834E), Color(0xFFB36B00),
             Color(0xFFE9EDF4), Color(0xFF17202F)
+        )
+    }
+    if (showVoiceDisclosure) {
+        AlertDialog(
+            onDismissRequest = { showVoiceDisclosure = false },
+            title = { Text("Use Android speech recognition?") },
+            text = {
+                Text(
+                    "FAST APP will request microphone access only after you continue. Audio is handled by the speech service installed on your device; its offline behavior and data handling depend on that service. FAST APP does not record in the background. Review the transcript before sending it."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showVoiceDisclosure = false
+                    microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                }) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showVoiceDisclosure = false }) { Text("Cancel") }
+            }
         )
     }
 }
@@ -655,19 +689,205 @@ private fun MetricTile(
 
 @Composable
 private fun AssistantScreen(snapshot: DeviceSnapshot) {
-    var question by rememberSaveable { mutableStateOf("") }
+    val context = LocalContext.current
+    val preferences = remember(context) {
+        context.getSharedPreferences("fast_ai_settings", Context.MODE_PRIVATE)
+    }
+    val scope = rememberCoroutineScope()
+    val store = remember(context) { PrivateAiStore(context) }
+    var question by remember { mutableStateOf("") }
+    var lastPrompt by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf<com.fastapp.assistant.assistant.AssistantAnswer?>(null) }
-    val quickQuestions = listOf("Why is my phone slow?", "How can I free storage?", "Which app uses battery?")
+    var messages by remember { mutableStateOf<List<AiMessage>>(emptyList()) }
+    var conversationId by rememberSaveable { mutableStateOf<String?>(null) }
+    var memories by remember { mutableStateOf<List<AiMemory>>(emptyList()) }
+    var aiError by remember { mutableStateOf<String?>(null) }
+    var mode by rememberSaveable {
+        mutableStateOf(preferences.getString("assistant_mode", AssistantMode.OFFLINE.name) ?: AssistantMode.OFFLINE.name)
+    }
+    var memoryDraft by remember { mutableStateOf("") }
+    var editingMemory by remember { mutableStateOf<AiMemory?>(null) }
+    var pendingAction by remember { mutableStateOf<String?>(null) }
+    var showSaveMemory by remember { mutableStateOf(false) }
+    var confirmDeleteConversation by remember { mutableStateOf(false) }
+    var showVoiceDisclosure by remember { mutableStateOf(false) }
+    var speechOutputReady by remember { mutableStateOf(false) }
+    var speakingMessageId by remember { mutableStateOf<String?>(null) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val speechOutput = remember(context) {
+        TextToSpeech(context) { status ->
+            mainHandler.post { speechOutputReady = status == TextToSpeech.SUCCESS }
+        }
+    }
+    DisposableEffect(speechOutput) {
+        speechOutput.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                mainHandler.post { speakingMessageId = utteranceId }
+            }
+
+            override fun onDone(utteranceId: String?) {
+                mainHandler.post {
+                    if (speakingMessageId == utteranceId) speakingMessageId = null
+                }
+            }
+
+            override fun onError(utteranceId: String?) {
+                mainHandler.post {
+                    if (speakingMessageId == utteranceId) speakingMessageId = null
+                }
+            }
+        })
+        onDispose { speechOutput.setOnUtteranceProgressListener(null) }
+    }
+    val speechRecognizer = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val recognized = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+            if (recognized.isNullOrBlank()) {
+                aiError = "The speech service returned no transcript. You can type your question instead."
+            } else {
+                question = recognized
+            }
+        }
+    }
+    val microphonePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            try {
+                speechRecognizer.launch(
+                    Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        .putExtra(RecognizerIntent.EXTRA_PROMPT, "FAST APP uses the installed Android speech service.")
+                )
+            } catch (_: android.content.ActivityNotFoundException) {
+                aiError = "No speech recognition service is available. You can type your question instead."
+            }
+        } else {
+            aiError = "Microphone permission was not granted. Typing remains available."
+        }
+    }
+    val selectedMode = AssistantMode.entries.firstOrNull { it.name == mode } ?: AssistantMode.OFFLINE
+    val route = selectAiRoute(
+        selectedMode,
+        AiRouteConditions(
+            internetAvailable = readNetworkStatus(context).second == "Normal",
+            cloudConsentGranted = preferences.getBoolean("cloud_consent", false),
+            cloudProviderConfigured = false
+        )
+    )
+
+    DisposableEffect(store) {
+        onDispose {
+            speechOutput.stop()
+            speechOutput.shutdown()
+            store.close()
+        }
+    }
+    LaunchedEffect(store) {
+        try {
+            val existing = store.conversations()
+            val selected = existing.firstOrNull() ?: store.createConversation()
+            conversationId = selected.id
+            messages = store.messages(selected.id)
+            memories = store.memories()
+        } catch (error: Exception) {
+            aiError = "Could not open private AI history: ${error.message ?: "storage unavailable"}"
+        }
+    }
+
+    fun submitQuestion(prompt: String) {
+        if (prompt.isBlank()) return
+        question = prompt
+        lastPrompt = prompt.trim()
+        aiError = null
+        scope.launch {
+            try {
+                val activeConversation = conversationId ?: store.createConversation().also {
+                    conversationId = it
+                }
+                store.appendMessage(activeConversation, "user", prompt.trim())
+                messages = store.messages(activeConversation)
+                val localAnswer = answerDeviceQuestion(prompt, snapshot)
+                answer = localAnswer
+                val savedReply = buildString {
+                    append(localAnswer.message)
+                    localAnswer.measuredFacts.forEach { append("\nMeasured: ").append(it) }
+                    localAnswer.unavailable?.let { append("\nUnavailable: ").append(it) }
+                }
+                store.appendMessage(activeConversation, "assistant", savedReply)
+                messages = store.messages(activeConversation)
+                question = ""
+            } catch (error: Exception) {
+                aiError = "Could not save this conversation: ${error.message ?: "private storage unavailable"}"
+            }
+        }
+    }
+
     LazyColumn(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        item { ScreenHeader("Smart Assistant", "Answers use current Android readings and clearly label unavailable data.") }
+        item {
+            ScreenHeader(
+                "FAST AI",
+                "Private on-device assistant · responses use available Android readings."
+            )
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = CardColor), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Assistant mode", color = OnAppBackground, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(AssistantMode.OFFLINE, AssistantMode.HYBRID).forEach { option ->
+                            Button(
+                                onClick = {
+                                    mode = option.name
+                                    preferences.edit().putString("assistant_mode", option.name).apply()
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (selectedMode == option) Orange else Raised,
+                                    contentColor = if (selectedMode == option) Color.White else OnAppBackground
+                                ),
+                                modifier = Modifier.weight(1f)
+                            ) { Text(if (option == AssistantMode.OFFLINE) "Offline" else "Hybrid") }
+                        }
+                    }
+                    val routeText = when (route) {
+                        AiRoute.Local -> "On-device rules active. No conversation data leaves this device."
+                        is AiRoute.LocalFallback -> "${route.reason} No data was sent."
+                        is AiRoute.Cloud -> "Cloud route selected."
+                        is AiRoute.Unavailable -> route.reason
+                    }
+                    Text(routeText, color = Muted, fontSize = 12.sp)
+                }
+            }
+        }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = CardColor), shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Ask about your device", fontWeight = FontWeight.Bold, color = OnAppBackground)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Ask about your device", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, color = OnAppBackground)
+                        TextButton(onClick = {
+                            scope.launch {
+                                try {
+                                    val id = store.createConversation()
+                                    conversationId = id
+                                    messages = emptyList()
+                                    answer = null
+                                } catch (error: Exception) {
+                                    aiError = "Could not start a conversation: ${error.message ?: "storage unavailable"}"
+                                }
+                            }
+                        }) { Text("New chat") }
+                    }
+                    TextButton(onClick = { confirmDeleteConversation = true }) {
+                        Text("Delete this conversation")
+                    }
                     OutlinedTextField(
                         value = question,
                         onValueChange = { question = it },
@@ -676,8 +896,11 @@ private fun AssistantScreen(snapshot: DeviceSnapshot) {
                         maxLines = 3,
                         shape = RoundedCornerShape(14.dp)
                     )
+                    TextButton(onClick = { showVoiceDisclosure = true }) {
+                        Text("🎙 Speak a question")
+                    }
                     Button(
-                        onClick = { answer = answerDeviceQuestion(question, snapshot) },
+                        onClick = { submitQuestion(question) },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = Orange, contentColor = Color.White),
                         shape = RoundedCornerShape(14.dp)
@@ -685,38 +908,255 @@ private fun AssistantScreen(snapshot: DeviceSnapshot) {
                 }
             }
         }
-        item { SectionTitle("QUICK QUESTIONS", "Select one to use current measured readings.") }
-        items(quickQuestions) { prompt ->
-            ActionCard(prompt, "Answer from device readings and Android-supported settings.") {
-                question = prompt
-                answer = answerDeviceQuestion(prompt, snapshot)
+        item { SectionTitle("QUICK QUESTIONS", "Answered from current available device readings.") }
+        items(listOf("Why is my phone slow?", "How can I free storage?", "Which app uses battery?")) { prompt ->
+            ActionCard(prompt, "Ask FAST AI using current local readings.") {
+                submitQuestion(prompt)
             }
         }
-        answer?.let { result ->
-            item { SectionTitle("ANSWER", "Based on the latest available snapshot") }
-            item { InfoCard("What to do", result.message, "✦") }
-            if (result.measuredFacts.isNotEmpty()) {
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = CardColor), shape = RoundedCornerShape(16.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Text("MEASURED", color = Green, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.sp)
-                            result.measuredFacts.forEach { fact -> Text("• $fact", color = OnAppBackground, fontSize = 12.sp) }
+        if (aiError != null) {
+            item { InfoCard("FAST AI issue", aiError!!, "⚠") }
+        }
+        if (messages.isNotEmpty()) {
+            item { SectionTitle("CONVERSATION", "Encrypted locally on this device") }
+            items(messages, key = { it.id }) { message ->
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (message.role == "user") Raised else CardColor
+                    ),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            if (message.role == "user") "YOU" else "FAST AI · OFFLINE",
+                            color = if (message.role == "user") Muted else Orange,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(message.text, color = OnAppBackground, fontSize = 13.sp)
+                        if (message.role == "assistant") {
+                            TextButton(onClick = {
+                                if (speakingMessageId == message.id) {
+                                    speechOutput.stop()
+                                    speakingMessageId = null
+                                } else if (speechOutputReady) {
+                                    val result = speechOutput.speak(
+                                        message.text,
+                                        TextToSpeech.QUEUE_FLUSH,
+                                        null,
+                                        message.id
+                                    )
+                                    if (result == TextToSpeech.ERROR) {
+                                        aiError = "Speech playback could not start on this device."
+                                    } else {
+                                        speakingMessageId = message.id
+                                    }
+                                } else {
+                                    aiError = "Text-to-speech is not ready or is unavailable on this device."
+                                }
+                            }) { Text(if (speakingMessageId == message.id) "Stop speaking" else "Read aloud") }
                         }
                     }
                 }
             }
-            if (result.unavailable != null) {
+        }
+        answer?.let { result ->
+            if (result.measuredFacts.isNotEmpty()) {
                 item {
-                    InfoCard("Android limitation", result.unavailable, "i")
+                    Card(colors = CardDefaults.cardColors(containerColor = CardColor), shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text("MEASURED ON DEVICE", color = Green, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.sp)
+                            result.measuredFacts.forEach { fact ->
+                                Text("• $fact", color = OnAppBackground, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+            result.unavailable?.let { limitation ->
+                item { InfoCard("Unavailable", limitation, "i") }
+            }
+            val suggestedActionId = when {
+                lastPrompt.contains("storage", ignoreCase = true) ||
+                    lastPrompt.contains("space", ignoreCase = true) ->
+                    AiActionRegistry.OPEN_STORAGE_SETTINGS
+                lastPrompt.contains("battery", ignoreCase = true) ||
+                    lastPrompt.contains("power", ignoreCase = true) ->
+                    AiActionRegistry.OPEN_BATTERY_SETTINGS
+                lastPrompt.contains("privacy", ignoreCase = true) ||
+                    lastPrompt.contains("permission", ignoreCase = true) ->
+                    AiActionRegistry.OPEN_PRIVACY_SETTINGS
+                else -> null
+            }
+            if (suggestedActionId != null && AiActionRegistry.isAllowed(suggestedActionId)) {
+                item {
+                    ActionCard(
+                        "Open related Android settings",
+                        "This opens the system settings screen. FAST AI will not change settings or clear data."
+                    ) {
+                        pendingAction = suggestedActionId
+                    }
+                }
+            }
+            item {
+                ActionCard("Save a memory", "Save only information you choose. It stays encrypted on this device.") {
+                    memoryDraft = lastPrompt.ifBlank { result.message }
+                    showSaveMemory = true
+                }
+            }
+        }
+        item {
+            SectionTitle("PRIVATE MEMORY", "${memories.size} saved · stored locally")
+        }
+        if (memories.isEmpty()) {
+            item { Text("Nothing saved yet. Use “Save a memory” to choose what FAST AI may remember.", color = Muted, fontSize = 12.sp) }
+        } else {
+            items(memories, key = { "memory-${it.id}" }) { memory ->
+                Card(colors = CardDefaults.cardColors(containerColor = CardColor), shape = RoundedCornerShape(14.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(memory.content, color = OnAppBackground, fontSize = 13.sp)
+                        Text("Saved by you · ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(memory.updatedAt))}", color = Muted, fontSize = 10.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = {
+                                editingMemory = memory
+                                memoryDraft = memory.content
+                            }) { Text("Edit") }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    try {
+                                        store.deleteMemory(memory.id)
+                                        memories = store.memories()
+                                    } catch (error: Exception) {
+                                        aiError = "Could not delete memory: ${error.message ?: "storage unavailable"}"
+                                    }
+                                }
+                            }) { Text("Delete") }
+                        }
+                    }
                 }
             }
         }
         item {
             Text(
-                "FAST APP uses on-device rules, not a remote AI service. It does not invent readings or diagnose private data from other apps.",
+                "The offline assistant uses local rules, not a generative model. Cloud AI and voice are not configured in this milestone. Android does not expose private data from other apps.",
                 color = Muted, fontSize = 11.sp
             )
         }
+    }
+    if (showSaveMemory) {
+        AlertDialog(
+            onDismissRequest = { showSaveMemory = false },
+            title = { Text("Save private memory?") },
+            text = {
+                OutlinedTextField(
+                    value = memoryDraft,
+                    onValueChange = { memoryDraft = it },
+                    label = { Text("Memory") },
+                    maxLines = 4
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showSaveMemory = false
+                    scope.launch {
+                        try {
+                            store.saveMemory(memoryDraft, "user_approved_suggestion")
+                            memories = store.memories()
+                            memoryDraft = ""
+                        } catch (error: Exception) {
+                            aiError = "Could not save memory: ${error.message ?: "storage unavailable"}"
+                        }
+                        if (confirmDeleteConversation) {
+                            AlertDialog(
+                                onDismissRequest = { confirmDeleteConversation = false },
+                                title = { Text("Delete this conversation?") },
+                                text = { Text("This permanently deletes its encrypted messages from this device. Saved memories are not deleted.") },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        confirmDeleteConversation = false
+                                        scope.launch {
+                                            try {
+                                                conversationId?.let { store.deleteConversation(it) }
+                                                val newId = store.createConversation()
+                                                conversationId = newId
+                                                messages = emptyList()
+                                                answer = null
+                                                lastPrompt = ""
+                                            } catch (error: Exception) {
+                                                aiError = "Could not delete the conversation: ${error.message ?: "storage unavailable"}"
+                                            }
+                                        }
+                                    }) { Text("Delete") }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { confirmDeleteConversation = false }) { Text("Cancel") }
+                                }
+                            )
+                        }
+                    }
+                }, enabled = memoryDraft.isNotBlank()) { Text("Save on device") }
+            },
+            dismissButton = { TextButton(onClick = { showSaveMemory = false }) { Text("Cancel") } }
+        )
+    }
+    editingMemory?.let { memory ->
+        AlertDialog(
+            onDismissRequest = { editingMemory = null },
+            title = { Text("Edit memory") },
+            text = {
+                OutlinedTextField(
+                    value = memoryDraft,
+                    onValueChange = { memoryDraft = it },
+                    label = { Text("Memory") },
+                    maxLines = 4
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    editingMemory = null
+                    scope.launch {
+                        try {
+                            store.updateMemory(memory.id, memoryDraft)
+                            memories = store.memories()
+                        } catch (error: Exception) {
+                            aiError = "Could not update memory: ${error.message ?: "storage unavailable"}"
+                        }
+                    }
+                }, enabled = memoryDraft.isNotBlank()) { Text("Save changes") }
+            },
+            dismissButton = { TextButton(onClick = { editingMemory = null }) { Text("Cancel") } }
+        )
+    }
+    pendingAction?.let { actionId ->
+        val actionName = when (actionId) {
+            AiActionRegistry.OPEN_STORAGE_SETTINGS -> "Open Android storage settings"
+            AiActionRegistry.OPEN_BATTERY_SETTINGS -> "Open Android battery settings"
+            else -> "Open Android privacy settings"
+        }
+        AlertDialog(
+            onDismissRequest = { pendingAction = null },
+            title = { Text("Confirm action") },
+            text = { Text("$actionName? FAST AI will open Android settings. It will not change settings or clear data.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingAction = null
+                    val setting = when (actionId) {
+                        AiActionRegistry.OPEN_STORAGE_SETTINGS -> Settings.ACTION_INTERNAL_STORAGE_SETTINGS
+                        AiActionRegistry.OPEN_BATTERY_SETTINGS -> Settings.ACTION_BATTERY_SAVER_SETTINGS
+                        AiActionRegistry.OPEN_PRIVACY_SETTINGS -> Settings.ACTION_PRIVACY_SETTINGS
+                        else -> {
+                            aiError = "This action is not in the approved FAST AI action list."
+                            return@TextButton
+                        }
+                    }
+                    openSystemSettings(context, setting)
+                }) { Text("Open settings") }
+            },
+            dismissButton = { TextButton(onClick = { pendingAction = null }) { Text("Cancel") } }
+        )
     }
 }
 

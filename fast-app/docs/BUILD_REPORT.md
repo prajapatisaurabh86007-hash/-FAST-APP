@@ -23,6 +23,10 @@
 
 Theme switching, Personal/Professional presentation, the score gauge and formula, on-device rule-based assistant, optional Usage Access timeline, permission review, foreground-only monitoring pause, local SQLite history, charts, PDF export, Android settings shortcuts, and app launcher/favorites flows are present in source. The project compiles and its focused unit tests pass, but the APK has not been installed or exercised on an emulator or physical device; feature behavior, Android-version compatibility, and accessibility remain unverified at runtime.
 
+## FAST AI foundation milestone
+
+The approved FAST AI work has begun on `update/1.2.0`. This milestone adds provider-neutral routing/answer contracts, a strict Android settings action allowlist, encrypted local conversation and user-managed memory storage, foreground speech recognition/text-to-speech, an upgraded assistant screen, and focused route/allowlist tests. It does not yet include a deployed cloud backend, generative model, background automation, Feature Builder, or Update Center. Validate the new code in CI before treating this milestone as build-verified.
+
 ## Partial or unavailable by Android design
 
 - The assistant is deterministic and on-device, not a generative AI model.

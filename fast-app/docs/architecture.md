@@ -16,6 +16,18 @@ FAST APP is a single Android application module with feature-oriented Kotlin pac
 
 `FeatureRegistry` lists feature keys; `AppConfig.INTERNAL_API_VERSION` versions internal feature contracts. `AppConfig` also owns the sampling interval and history cap. Keep module data local and pass immutable snapshots into domain logic rather than reading Android services from UI components.
 
+## FAST AI foundation
+
+`assistant.ai` defines provider-neutral request/response provenance, explicit offline/hybrid/cloud routing decisions, and an allowlist of Android settings actions. Hybrid routing refuses cloud use unless consent, connectivity, and a configured provider are all present. The app currently has no configured cloud endpoint; in this state, responses remain local and the UI says so.
+
+`assistant.memory.PrivateAiStore` is a separate SQLite database and does not alter diagnostic-history schema v2 or existing preferences. Conversation titles, messages, and user-approved memory content are encrypted with AES-GCM using an Android Keystore key before persistence. The current UI supports local text conversations and explicit save/edit/delete of memory. It does not infer or automatically save personal details, and it does not send stored memory to the assistant or a cloud provider.
+
+The initial settings action allowlist contains only Android storage, battery, and privacy settings screens. Actions require a confirmation dialog and open Android settings; they do not silently change system settings. This registry is not a shell-command or arbitrary tool execution interface.
+
+The current conversation UI uses the deterministic local assistant and supports foreground speech recognition through the installed Android service after disclosure and runtime permission, plus foreground text-to-speech. The OS speech service may have its own network/data handling; FAST APP does not claim that recognition is offline. Speech capability must be tested on-device.
+
+Cloud generation, provider deployment/authentication, optional generative offline inference, automated background tasks, signed feature manifests, and app/model update delivery remain future milestones. Their contracts must not be presented as working features until implemented and tested.
+
 ## Data flow and storage
 
 `DeviceMetricsReader` samples public Android APIs on demand while the activity is foregrounded. `DeviceSnapshot` uses explicit availability for battery, RAM, storage, and thermal data. `PerformanceScore` consumes only the measured RAM, free-storage, and Android thermal signals. The assistant consumes the same snapshot and does not have a network client.

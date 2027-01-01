@@ -756,7 +756,14 @@ private fun AssistantScreen(snapshot: DeviceSnapshot) {
     }
     val selectedMode = AssistantMode.entries.firstOrNull { it.name == mode } ?: AssistantMode.OFFLINE
     val modelDevice = remember(context, snapshot) { readDeviceModelCapabilities(context) }
-    val modelReadiness = remember(modelDevice) { evaluateLocalModelReadiness(null, modelDevice) }
+    val modelReadiness = remember(modelDevice) {
+        evaluateLocalModelReadiness(
+            manifest = null,
+            artifact = null,
+            device = modelDevice,
+            runtime = null
+        )
+    }
     val route = selectAiRoute(
         selectedMode,
         AiRouteConditions(

@@ -25,7 +25,9 @@ Theme switching, Personal/Professional presentation, the score gauge and formula
 
 ## FAST AI foundation milestone
 
-The approved FAST AI work has begun on `update/1.2.0`. This milestone adds provider-neutral routing/answer contracts, a strict Android settings action allowlist, encrypted local conversation and user-managed memory storage, foreground speech recognition/text-to-speech, an upgraded assistant screen, and focused route/allowlist tests. It does not yet include a deployed cloud backend, generative model, background automation, Feature Builder, or Update Center. Validate the new code in CI before treating this milestone as build-verified.
+The approved FAST AI work has begun on `update/1.2.0`. Commit `0ef8d05` passed GitHub Actions run [53091187127](https://github.com/prajapatisaurabh86007-hash/-FAST-APP/actions/runs/53091187127): `testDebugUnitTest`, `assembleDebug`, `assembleRelease`, and APK artifact upload succeeded.
+
+This milestone adds provider-neutral routing/answer contracts, a strict Android settings action allowlist, encrypted local conversation and user-managed memory storage, foreground speech recognition/text-to-speech, an upgraded assistant screen, and focused route/allowlist tests. Android Keystore/SQLite behavior, runtime permission flows, speech-service availability and low-end device performance have not been tested on physical devices or an emulator. It does not include a deployed cloud backend, generative model, background automation, Feature Builder, or Update Center.
 
 ## Partial or unavailable by Android design
 

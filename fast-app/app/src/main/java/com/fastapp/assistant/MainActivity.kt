@@ -1041,7 +1041,7 @@ private fun AssistantScreen(snapshot: DeviceSnapshot) {
         }
         item {
             Text(
-                "The offline assistant uses local rules, not a generative model. Cloud AI and voice are not configured in this milestone. Android does not expose private data from other apps.",
+                "The offline assistant uses local rules, not a generative model. Cloud AI is not configured; speech uses the installed Android service. Android does not expose private data from other apps.",
                 color = Muted, fontSize = 11.sp
             )
         }
@@ -1069,37 +1069,37 @@ private fun AssistantScreen(snapshot: DeviceSnapshot) {
                         } catch (error: Exception) {
                             aiError = "Could not save memory: ${error.message ?: "storage unavailable"}"
                         }
-                        if (confirmDeleteConversation) {
-                            AlertDialog(
-                                onDismissRequest = { confirmDeleteConversation = false },
-                                title = { Text("Delete this conversation?") },
-                                text = { Text("This permanently deletes its encrypted messages from this device. Saved memories are not deleted.") },
-                                confirmButton = {
-                                    TextButton(onClick = {
-                                        confirmDeleteConversation = false
-                                        scope.launch {
-                                            try {
-                                                conversationId?.let { store.deleteConversation(it) }
-                                                val newId = store.createConversation()
-                                                conversationId = newId
-                                                messages = emptyList()
-                                                answer = null
-                                                lastPrompt = ""
-                                            } catch (error: Exception) {
-                                                aiError = "Could not delete the conversation: ${error.message ?: "storage unavailable"}"
-                                            }
-                                        }
-                                    }) { Text("Delete") }
-                                },
-                                dismissButton = {
-                                    TextButton(onClick = { confirmDeleteConversation = false }) { Text("Cancel") }
-                                }
-                            )
-                        }
                     }
                 }, enabled = memoryDraft.isNotBlank()) { Text("Save on device") }
             },
             dismissButton = { TextButton(onClick = { showSaveMemory = false }) { Text("Cancel") } }
+        )
+    }
+    if (confirmDeleteConversation) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteConversation = false },
+            title = { Text("Delete this conversation?") },
+            text = { Text("This permanently deletes its encrypted messages from this device. Saved memories are not deleted.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteConversation = false
+                    scope.launch {
+                        try {
+                            conversationId?.let { store.deleteConversation(it) }
+                            val newId = store.createConversation()
+                            conversationId = newId
+                            messages = emptyList()
+                            answer = null
+                            lastPrompt = ""
+                        } catch (error: Exception) {
+                            aiError = "Could not delete the conversation: ${error.message ?: "storage unavailable"}"
+                        }
+                    }
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteConversation = false }) { Text("Cancel") }
+            }
         )
     }
     editingMemory?.let { memory ->

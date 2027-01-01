@@ -62,6 +62,17 @@ class AiContractsTest {
     }
 
     @Test
+    fun hybridModeExplainsMissingBackendBeforeConsentStatus() {
+        val route = selectAiRoute(
+            AssistantMode.HYBRID,
+            AiRouteConditions(internetAvailable = true, cloudConsentGranted = false, cloudProviderConfigured = false)
+        )
+
+        assertTrue(route is AiRoute.LocalFallback)
+        assertTrue((route as AiRoute.LocalFallback).reason.contains("not configured"))
+    }
+
+    @Test
     fun actionRegistryRejectsArbitraryActionIds() {
         assertTrue(AiActionRegistry.isAllowed(AiActionRegistry.OPEN_STORAGE_SETTINGS))
         assertFalse(AiActionRegistry.isAllowed("run_shell_command"))

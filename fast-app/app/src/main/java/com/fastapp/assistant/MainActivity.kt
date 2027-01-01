@@ -122,6 +122,7 @@ import com.fastapp.assistant.assistant.ai.selectAiRoute
 import com.fastapp.assistant.assistant.memory.AiMemory
 import com.fastapp.assistant.assistant.memory.AiMessage
 import com.fastapp.assistant.assistant.memory.PrivateAiStore
+import com.fastapp.assistant.assistant.memory.findRelevantMemories
 import com.fastapp.assistant.appintelligence.hasUsageAccess
 import com.fastapp.assistant.appintelligence.readRecentAppActivity
 import com.fastapp.assistant.core.AppConfig
@@ -759,6 +760,9 @@ private fun AssistantScreen(snapshot: DeviceSnapshot) {
             cloudProviderConfigured = false
         )
     )
+    val relevantMemories = remember(lastPrompt, memories) {
+        findRelevantMemories(lastPrompt, memories)
+    }
 
     DisposableEffect(store) {
         onDispose {
@@ -793,10 +797,12 @@ private fun AssistantScreen(snapshot: DeviceSnapshot) {
                 messages = store.messages(activeConversation)
                 val localAnswer = answerDeviceQuestion(prompt, snapshot)
                 answer = localAnswer
+                val relevantMemory = findRelevantMemories(prompt, memories)
                 val savedReply = buildString {
                     append(localAnswer.message)
                     localAnswer.measuredFacts.forEach { append("\nMeasured: ").append(it) }
                     localAnswer.unavailable?.let { append("\nUnavailable: ").append(it) }
+                    relevantMemory.forEach { append("\nRelevant memory saved by you: ").append(it.memory.content) }
                 }
                 store.appendMessage(activeConversation, "assistant", savedReply)
                 messages = store.messages(activeConversation)
@@ -958,6 +964,19 @@ private fun AssistantScreen(snapshot: DeviceSnapshot) {
             }
             result.unavailable?.let { limitation ->
                 item { InfoCard("Unavailable", limitation, "i") }
+            }
+            if (relevantMemories.isNotEmpty()) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = CardColor), shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("RELEVANT MEMORY · LOCAL ONLY", color = Orange, fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 1.sp)
+                            relevantMemories.forEach { match ->
+                                Text(match.memory.content, color = OnAppBackground, fontSize = 12.sp)
+                            }
+                            Text("These are memories you chose to save. They are used only for this on-device conversation.", color = Muted, fontSize = 10.sp)
+                        }
+                    }
+                }
             }
             val suggestedActionId = when {
                 lastPrompt.contains("storage", ignoreCase = true) ||

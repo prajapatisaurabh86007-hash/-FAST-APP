@@ -64,21 +64,21 @@ fun selectAiRoute(mode: AssistantMode, conditions: AiRouteConditions): AiRoute =
     when (mode) {
         AssistantMode.OFFLINE -> AiRoute.Local
         AssistantMode.HYBRID -> when {
+            !conditions.cloudProviderConfigured ->
+                AiRoute.LocalFallback("Cloud AI is not configured; using the on-device assistant.")
             !conditions.cloudConsentGranted ->
                 AiRoute.LocalFallback("Cloud AI is off until you enable it.")
             !conditions.internetAvailable ->
                 AiRoute.LocalFallback("No internet connection; using the on-device assistant.")
-            !conditions.cloudProviderConfigured ->
-                AiRoute.LocalFallback("Cloud AI is not configured; using the on-device assistant.")
             else -> AiRoute.Cloud("Cloud AI is enabled and available.")
         }
         AssistantMode.CLOUD -> when {
+            !conditions.cloudProviderConfigured ->
+                AiRoute.Unavailable("A secure FAST AI backend is not configured.")
             !conditions.cloudConsentGranted ->
                 AiRoute.Unavailable("Enable cloud processing consent before using Cloud AI.")
             !conditions.internetAvailable ->
                 AiRoute.Unavailable("Cloud AI needs an internet connection.")
-            !conditions.cloudProviderConfigured ->
-                AiRoute.Unavailable("A secure FAST AI backend is not configured.")
             else -> AiRoute.Cloud("Cloud AI is enabled and available.")
         }
     }
